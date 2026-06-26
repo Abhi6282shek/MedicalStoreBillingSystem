@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmaSync - Reports & Analysis</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- jsPDF Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .report-selectors {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 25px;
+        }
+        .report-section {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .report-totals-banner {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 2px dashed var(--border-color);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar placeholder loaded dynamically by script.js -->
+    <div id="sidebarPlaceholder"></div>
+
+    <main class="main-content">
+        <!-- Main Header -->
+        <header class="main-header">
+            <div class="header-title">
+                <h1>Financial & Stock Reports</h1>
+                <p>Compile daily/weekly/monthly revenues, analyze medicine-wise volumes, and export worksheets.</p>
+            </div>
+            
+            <div class="header-actions">
+                <button class="btn btn-secondary btn-sm" onclick="printReportData()"><i class="fas fa-print"></i> Print</button>
+                <button class="btn btn-secondary btn-sm" onclick="downloadReportExcel()"><i class="fas fa-file-excel"></i> Export Excel</button>
+                <button class="btn btn-secondary btn-sm" onclick="downloadReportPDF()"><i class="fas fa-file-pdf"></i> Save PDF</button>
+            </div>
+        </header>
+
+        <!-- Report Selectors Grid -->
+        <div class="glass-card">
+            <h2><i class="fas fa-filter"></i> Select Report Type</h2>
+            <div class="report-selectors" style="margin-top: 15px;">
+                <button class="btn btn-secondary selected" id="btnDaily" onclick="selectReportType('daily')">Daily Sales</button>
+                <button class="btn btn-secondary" id="btnWeekly" onclick="selectReportType('weekly')">Weekly Sales</button>
+                <button class="btn btn-secondary" id="btnMonthly" onclick="selectReportType('monthly')">Monthly Sales</button>
+                <button class="btn btn-secondary" id="btnYearly" onclick="selectReportType('yearly')">Yearly Sales</button>
+                <button class="btn btn-secondary" id="btnMedWise" onclick="selectReportType('medwise')">Medicine-Wise Sales</button>
+                <button class="btn btn-secondary" id="btnStock" onclick="selectReportType('stock')">Full Stock Levels</button>
+                <button class="btn btn-secondary" id="btnLowStock" onclick="selectReportType('lowstock')">Low Stock Report</button>
+                <button class="btn btn-secondary" id="btnExpiry" onclick="selectReportType('expiry')">Near Expiry Report</button>
+            </div>
+        </div>
+
+        <!-- Compiled Report Data Area -->
+        <div class="glass-card">
+            <div class="glass-card-header">
+                <h2 id="reportTableTitle"><i class="fas fa-file-alt"></i> Daily Sales Report</h2>
+            </div>
+            
+            <div class="table-responsive">
+                <table class="custom-table" id="reportPrintArea">
+                    <thead id="reportTableHead">
+                        <!-- Rendered dynamically -->
+                    </thead>
+                    <tbody id="reportTableBody">
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 30px;">Loading report details...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Report summary banner -->
+            <div class="report-totals-banner" id="reportSummaryContainer">
+                <h3 style="font-family: var(--font-heading); font-size:1.3rem; font-weight:700; color:var(--text-heading);">
+                    Total Compiled Value: <span style="color: var(--primary);" id="reportSummaryVal">₹0.00</span>
+                </h3>
+            </div>
+        </div>
+    </main>
+
+    <!-- Central Script -->
+    <script src="js/script.js"></script>
+    <script>
+        let reportData = [];
+        let activeType = "daily";
+
+        document.addEventListener("DOMContentLoaded", () => {
+            selectReportType("daily");
+        });
+
+        // Toggle report button styling and trigger data load
+        function selectReportType(type) {
+            activeType = type;
+            
+            document.querySelectorAll(".report-selectors .btn").forEach(btn => btn.classList.remove("btn-primary", "selected"));
+            
+            if (type === "daily") document.getElementById("btnDaily").classList.add("btn-primary", "selected");
+            if (type === "weekly") document.getElementById("btnWeekly").classList.add("btn-primary", "selected");
+            if (type === "monthly") document.getElementById("btnMonthly").classList.add("btn-primary", "selected");
+            if (type === "yearly") document.getElementById("btnYearly").classList.add("btn-primary", "selected");
+            if (type === "medwise") document.getElementById("btnMedWise").classList.add("btn-primary", "selected");
+            if (type === "stock") document.getElementById("btnStock").classList.add("btn-primary", "selected");
+            if (type === "lowstock") document.getElementById("btnLowStock").classList.add("btn-primary", "selected");
+            if (type === "expiry") document.getElementById("btnExpiry").classList.add("btn-primary", "selected");
+
+            loadReportData(type);
+        }
+
+        // Fetch report items from appropriate backend API endpoint
+        async function loadReportData(type) {
+            showLoader(true);
+            
+            let url = "";
+            let title = "";
+
+            if (type === "daily" || type === "weekly" || type === "monthly" || type === "yearly") {
+                url = `${API_BASE_URL}/Report/${type}`;
+                title = `${type.charAt(0).toUpperCase() + type.slice(1)} Sales Report`;
+            } else if (type === "medwise") {
+                url = `${API_BASE_URL}/Report/medicine-wise`;
+                title = "Medicine-Wise Sales Report";
+            } else if (type === "stock") {
+                url = `${API_BASE_URL}/Medicine`;
+                title = "Full Stock Levels Report";
+            } else if (type === "lowstock") {
+                url = `${API_BASE_URL}/Stock/low`;
+                title = "Low Stock Alert Report";
+            } else if (type === "expiry") {
+                url = `${API_BASE_URL}/Stock/near-expiry`;
+                title = "Near Expiry Alert Report (≤30 Days)";
+            }
+
+            document.getElementById("reportTableTitle").innerHTML = `<i class="fas fa-file-invoice-dollar"></i> ${title}`;
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error("Report fetch failed");
+                reportData = await response.json();
+                
+                renderReportTable(type);
+            } catch (error) {
+                console.error("Report fetch error:", error);
+                showToast("Failed to compile report", "Could not fetch report metrics from REST API.", "danger");
+            }
+            showLoader(false);
+        }
+
+        // Render table structures dynamically based on data schema
+        function renderReportTable(type) {
+            const head = document.getElementById("reportTableHead");
+            const body = document.getElementById("reportTableBody");
+            
+            head.innerHTML = "";
+            body.innerHTML = "";
+
+            if (reportData.length === 0) {
+                body.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 35px;">No records found for this reporting cycle.</td></tr>`;
+                document.getElementById("reportSummaryVal").innerText = "₹0.00";
+                return;
+            }
+
+            // 1. Sales reports (Daily, Weekly, Monthly, Yearly)
+            if (type === "daily" || type === "weekly" || type === "monthly" || type === "yearly") {
+                head.innerHTML = `
+                    <tr>
+                        <th>Bill ID</th>
+                        <th>Customer Name</th>
+                        <th>Bill Date</th>
+                        <th>Payment Mode</th>
+                        <th style="text-align: right;">Grand Total</th>
+                    </tr>
+                `;
+
+                let totalSales = 0;
+                reportData.forEach(row => {
+                    totalSales += row.grandTotal;
+                    const dateStr = new Date(row.billDate).toISOString().split("T")[0];
+                    body.innerHTML += `
+                        <tr>
+                            <td>#100${row.id}</td>
+                            <td><strong>${row.customerName}</strong></td>
+                            <td>${dateStr}</td>
+                            <td><span class="badge badge-info">${row.paymentMethod}</span></td>
+                            <td style="text-align: right;"><strong>₹${row.grandTotal.toFixed(2)}</strong></td>
+                        </tr>
+                    `;
+                });
+
+                document.getElementById("reportSummaryVal").innerText = "₹" + totalSales.toFixed(2);
+            }
+
+            // 2. Medicine-Wise Sales
+            else if (type === "medwise") {
+                head.innerHTML = `
+                    <tr>
+                        <th>Medicine ID</th>
+                        <th>Medicine Name</th>
+                        <th>Total Units Sold</th>
+                        <th style="text-align: right;">Total Sales Value</th>
+                    </tr>
+                `;
+
+                let grandTotalRevenue = 0;
+                reportData.forEach(row => {
+                    grandTotalRevenue += row.totalRevenue;
+                    body.innerHTML += `
+                        <tr>
+                            <td>#${row.medicineId}</td>
+                            <td><strong>${row.medicineName}</strong></td>
+                            <td>${row.totalQuantitySold} Units</td>
+                            <td style="text-align: right;"><strong>₹${row.totalRevenue.toFixed(2)}</strong></td>
+                        </tr>
+                    `;
+                });
+
+                document.getElementById("reportSummaryVal").innerText = "₹" + grandTotalRevenue.toFixed(2);
+            }
+
+            // 3. Stock levels reports (Stock, LowStock, Expiry)
+            else if (type === "stock" || type === "lowstock" || type === "expiry") {
+                head.innerHTML = `
+                    <tr>
+                        <th>ID</th>
+                        <th>Medicine Name</th>
+                        <th>Category</th>
+                        <th>Batch</th>
+                        <th>Expiry Date</th>
+                        <th>Unit Price</th>
+                        <th style="text-align: right;">Available Stock</th>
+                    </tr>
+                `;
+
+                let totalStockUnits = 0;
+                reportData.forEach(row => {
+                    totalStockUnits += row.quantity;
+                    const expVal = row.expiry ? row.expiry.split("T")[0] : "-";
+                    body.innerHTML += `
+                        <tr>
+                            <td>#${row.id}</td>
+                            <td><strong>${row.name}</strong></td>
+                            <td>${row.category}</td>
+                            <td><span class="badge badge-info">${row.batchNumber || '-'}</span></td>
+                            <td>${expVal}</td>
+                            <td>₹${row.price.toFixed(2)}</td>
+                            <td style="text-align: right; font-weight:700;">${row.quantity} Units</td>
+                        </tr>
+                    `;
+                });
+
+                document.getElementById("reportSummaryVal").innerText = totalStockUnits + " Units";
+            }
+        }
+
+        // Print report data cleanly
+        function printReportData() {
+            const printContent = document.getElementById("reportPrintArea").outerHTML;
+            const reportTitle = document.getElementById("reportTableTitle").innerText;
+            const printSummary = document.getElementById("reportSummaryContainer").innerHTML;
+            
+            const printWindow = window.open("", "_blank");
+            printWindow.document.write('<html><head><title>' + reportTitle + '</title>');
+            printWindow.document.write('<style>');
+            printWindow.document.write('body { font-family: sans-serif; padding: 20px; }');
+            printWindow.document.write('h1 { font-size: 1.5rem; text-align: center; margin-bottom: 20px; }');
+            printWindow.document.write('table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }');
+            printWindow.document.write('th, td { border: 1px solid #ddd; padding: 10px; text-align: left; font-size: 0.9rem; }');
+            printWindow.document.write('th { background-color: #f2f2f2; }');
+            printWindow.document.write('.summary { text-align: right; font-size: 1.1rem; font-weight: bold; margin-top: 15px; }');
+            printWindow.document.write('</style></head>');
+            printWindow.document.write('<body onload="window.print(); window.close();">');
+            printWindow.document.write('<h1>PharmaSync - ' + reportTitle + '</h1>');
+            printWindow.document.write(printContent);
+            printWindow.document.write('<div class="summary">' + printSummary + '</div>');
+            printWindow.document.write('</bo' + 'dy></ht' + 'ml>');
+            printWindow.document.close();
+        }
+
+        // Download Report PDF using jsPDF text renderer
+        function downloadReportPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const reportTitle = document.getElementById("reportTableTitle").innerText;
+
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(16);
+            doc.text("PharmaSync Medical Reports", 15, 20);
+            doc.setFontSize(12);
+            doc.setFont("helvetica", "normal");
+            doc.text(reportTitle, 15, 27);
+            doc.line(15, 30, 195, 30);
+
+            doc.setFontSize(9);
+            let y = 38;
+
+            // Generate report text based on columns
+            const table = document.getElementById("reportPrintArea");
+            const headers = Array.from(table.querySelectorAll("thead th")).map(th => th.innerText);
+            
+            // Header text
+            doc.setFont("helvetica", "bold");
+            headers.forEach((h, i) => {
+                doc.text(h, 15 + (i * 35), y);
+            });
+            doc.line(15, y+3, 195, y+3);
+            y += 9;
+
+            doc.setFont("helvetica", "normal");
+            const rows = table.querySelectorAll("tbody tr");
+            
+            if (rows.length === 0 || rows[0].cells.length <= 1) {
+                doc.text("No records found.", 15, y);
+            } else {
+                rows.forEach(row => {
+                    const cols = Array.from(row.querySelectorAll("td")).map(td => td.innerText);
+                    cols.forEach((c, i) => {
+                        doc.text(c, 15 + (i * 35), y);
+                    });
+                    y += 7;
+
+                    // Add new page if page heights exceed limit
+                    if (y > 280) {
+                        doc.addPage();
+                        y = 20;
+                    }
+                });
+            }
+
+            const summary = document.getElementById("reportSummaryVal").innerText;
+            doc.line(15, y, 195, y);
+            doc.setFont("helvetica", "bold");
+            doc.text("Total Compiled Value: " + summary, 120, y + 10);
+
+            doc.save(`${activeType}_report_${new Date().toISOString().split("T")[0]}.pdf`);
+            showToast("Report Exported", "Successfully downloaded PDF worksheet.", "success");
+        }
+
+        // Export report to native Excel (.csv format)
+        function downloadReportExcel() {
+            if (reportData.length === 0) {
+                showToast("Empty Report", "No data to export.", "warning");
+                return;
+            }
+
+            const table = document.getElementById("reportPrintArea");
+            const headers = Array.from(table.querySelectorAll("thead th")).map(th => th.innerText);
+            const rows = table.querySelectorAll("tbody tr");
+
+            let csvContent = "data:text/csv;charset=utf-8,";
+            
+            // Append header row
+            csvContent += headers.join(",") + "\n";
+
+            // Append data rows
+            rows.forEach(row => {
+                const cols = Array.from(row.querySelectorAll("td")).map(td => {
+                    // Escape commas
+                    return `"${td.innerText.replace(/"/g, '""')}"`;
+                });
+                csvContent += cols.join(",") + "\n";
+            });
+
+            // Append summary row
+            const summaryLabel = "Total Compiled Value";
+            const summaryVal = document.getElementById("reportSummaryVal").innerText;
+            csvContent += `\n${summaryLabel},,,,,"${summaryVal}"\n`;
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `${activeType}_report_${new Date().toISOString().split("T")[0]}.csv`);
+            document.body.appendChild(link);
+            
+            link.click();
+            document.body.removeChild(link);
+            showToast("Report Exported", "Excel sheet downloaded successfully.", "success");
+        }
+    </script>
+</body>
+</html>

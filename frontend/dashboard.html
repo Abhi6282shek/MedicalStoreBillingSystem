@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmaSync - Dashboard</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        .chart-container {
+            width: 100%;
+            height: 320px;
+        }
+        @media (max-width: 1024px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar placeholder loaded dynamically by script.js -->
+    <div id="sidebarPlaceholder"></div>
+
+    <main class="main-content">
+        <!-- Main Header -->
+        <header class="main-header">
+            <div class="header-title">
+                <h1>Dashboard</h1>
+                <p>Welcome back! Here is what's happening at your store today.</p>
+            </div>
+            
+            <div class="header-actions">
+                <div class="user-profile">
+                    <div class="user-avatar" id="avatarName">A</div>
+                    <div class="user-info">
+                        <div class="user-name" id="profileUsername">Admin</div>
+                        <div class="user-role" id="profileRole">Administrator</div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Stats Cards Grid -->
+        <div class="card-grid">
+            <div class="stat-card">
+                <div class="stat-icon primary">
+                    <i class="fas fa-pills"></i>
+                </div>
+                <div class="stat-details">
+                    <h3>Total Medicines</h3>
+                    <div class="stat-value" id="statTotalMedicines">0</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon warning">
+                    <i class="fas fa-exclamation-triangle"></i>
+                </div>
+                <div class="stat-details">
+                    <h3>Low Stock</h3>
+                    <div class="stat-value" id="statLowStock">0</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon danger">
+                    <i class="fas fa-times-circle"></i>
+                </div>
+                <div class="stat-details">
+                    <h3>Out of Stock</h3>
+                    <div class="stat-value" id="statOutOfStock">0</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon success">
+                    <i class="fas fa-wallet"></i>
+                </div>
+                <div class="stat-details">
+                    <h3>Today's Sales</h3>
+                    <div class="stat-value" id="statTodaySales">₹0.00</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon primary">
+                    <i class="fas fa-coins"></i>
+                </div>
+                <div class="stat-details">
+                    <h3>Monthly Sales</h3>
+                    <div class="stat-value" id="statMonthlySales">₹0.00</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard Layout Grid -->
+        <div class="dashboard-grid">
+            <!-- Left Side: Sales Chart & Recent Transactions -->
+            <div>
+                <!-- Sales Chart -->
+                <div class="glass-card">
+                    <div class="glass-card-header">
+                        <h2><i class="fas fa-chart-line"></i> Sales Performance</h2>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="salesChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Recent Transactions -->
+                <div class="glass-card">
+                    <div class="glass-card-header">
+                        <h2><i class="fas fa-history"></i> Recent Bills</h2>
+                        <a href="billing.html" class="btn btn-secondary btn-sm"><i class="fas fa-plus"></i> New Bill</a>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="custom-table">
+                            <thead>
+                                <tr>
+                                    <th>Bill ID</th>
+                                    <th>Customer Name</th>
+                                    <th>Date</th>
+                                    <th>Grand Total</th>
+                                    <th>Payment</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recentBillsTable">
+                                <tr>
+                                    <td colspan="6" style="text-align: center; color: var(--text-muted);">Loading recent transactions...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Side: Recent Activities / Logs -->
+            <div>
+                <div class="glass-card" style="height: calc(100% - 30px);">
+                    <div class="glass-card-header">
+                        <h2><i class="fas fa-bell"></i> Store Alerts & Activities</h2>
+                    </div>
+                    <div class="activity-list" id="activityList">
+                        <div style="text-align: center; color: var(--text-muted); padding: 20px;">Loading alerts...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- JavaScript scripts -->
+    <script src="js/script.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            // Display Admin details in profile
+            const username = localStorage.getItem("username") || "Admin";
+            const role = localStorage.getItem("role") || "Administrator";
+            document.getElementById("profileUsername").innerText = username;
+            document.getElementById("profileRole").innerText = role;
+            document.getElementById("avatarName").innerText = username.charAt(0).toUpperCase();
+
+            loadDashboardData();
+        });
+
+        async function loadDashboardData() {
+            showLoader(true);
+            try {
+                const response = await fetch(`${API_BASE_URL}/Stock/dashboard-stats`);
+                if (!response.ok) throw new Error("Stats API failed");
+                const data = await response.json();
+                showLoader(false);
+
+                // Update metrics
+                document.getElementById("statTotalMedicines").innerText = data.totalMedicines;
+                document.getElementById("statLowStock").innerText = data.lowStock;
+                document.getElementById("statOutOfStock").innerText = data.outOfStock;
+                document.getElementById("statTodaySales").innerText = "₹" + data.todaySales.toFixed(2);
+                document.getElementById("statMonthlySales").innerText = "₹" + data.monthlySales.toFixed(2);
+
+                // Populate recent bills
+                const tbody = document.getElementById("recentBillsTable");
+                tbody.innerHTML = "";
+                if (data.recentBills.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">No bills generated yet.</td></tr>`;
+                } else {
+                    data.recentBills.forEach(bill => {
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>#${bill.id}</td>
+                                <td><strong>${bill.customerName}</strong></td>
+                                <td>${bill.billDate}</td>
+                                <td>₹${bill.grandTotal.toFixed(2)}</td>
+                                <td><span class="badge badge-info">${bill.paymentMethod}</span></td>
+                                <td>
+                                    <button class="btn btn-secondary btn-sm btn-icon" onclick="viewBill(${bill.id})" title="View Invoice">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                }
+
+                // Populate recent activities & alerts
+                const activityContainer = document.getElementById("activityList");
+                activityContainer.innerHTML = "";
+                if (data.recentActivities.length === 0) {
+                    activityContainer.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 20px;">No recent alerts or activities.</div>`;
+                } else {
+                    data.recentActivities.forEach(act => {
+                        activityContainer.innerHTML += `
+                            <div class="activity-item">
+                                <div class="activity-badge" style="background-color: var(--${act.type});"></div>
+                                <div class="activity-details">
+                                    <div class="activity-title">${act.title}</div>
+                                    <div class="activity-desc">${act.desc}</div>
+                                    <div class="activity-time">${act.time}</div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                }
+
+                // Initialize sales chart
+                initChart(data.monthlySales, data.todaySales);
+
+            } catch (error) {
+                showLoader(false);
+                console.error("Error loading stats:", error);
+                showToast("Failed to load stats", "Could not fetch dashboard metrics.", "danger");
+            }
+        }
+
+        function initChart(monthly, today) {
+            const ctx = document.getElementById('salesChart').getContext('2d');
+            
+            // Generate dummy chart data for recent dates for rich visual presentation
+            const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+            const gridColor = isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)";
+            const textColor = isDark ? "#94a3b8" : "#64748b";
+
+            // Simple distribution of sales for illustration
+            const labels = ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Today'];
+            const salesData = [monthly * 0.2, monthly * 0.3, monthly * 0.15, monthly * 0.25, today];
+
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Sales Revenue (₹)',
+                        data: salesData,
+                        borderColor: '#006eff',
+                        backgroundColor: 'rgba(0, 110, 255, 0.15)',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#006eff',
+                        pointHoverRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: gridColor },
+                            ticks: { color: textColor }
+                        },
+                        y: {
+                            grid: { color: gridColor },
+                            ticks: { color: textColor }
+                        }
+                    }
+                }
+            });
+        }
+
+        function viewBill(id) {
+            // Save ID in sessionStorage and go to billing
+            sessionStorage.setItem("viewBillId", id);
+            window.location.href = "billing.html";
+        }
+    </script>
+</body>
+</html>

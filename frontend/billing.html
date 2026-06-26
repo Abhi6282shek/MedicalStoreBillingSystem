@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmaSync - Pharmacy Billing System</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- jsPDF Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .invoice-box {
+            background: white;
+            color: #333;
+            border-radius: var(--radius-md);
+            padding: 30px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.15);
+            font-family: 'Courier New', Courier, monospace;
+            max-width: 800px;
+            margin: auto;
+        }
+        [data-theme="dark"] .invoice-box {
+            background: #ffffff;
+            color: #000000;
+        }
+        .invoice-header {
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 2px dashed #333;
+            padding-bottom: 15px;
+            margin-bottom: 15px;
+        }
+        .invoice-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+        }
+        .invoice-body {
+            margin-bottom: 20px;
+        }
+        .invoice-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        .invoice-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        .invoice-table th, .invoice-table td {
+            border-bottom: 1px dashed #333;
+            padding: 8px 4px;
+            text-align: left;
+            font-size: 0.85rem;
+        }
+        .invoice-table th {
+            border-top: 1px dashed #333;
+        }
+        .invoice-summary {
+            border-top: 2px dashed #333;
+            padding-top: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar placeholder loaded dynamically by script.js -->
+    <div id="sidebarPlaceholder"></div>
+
+    <main class="main-content">
+        <!-- Main Header -->
+        <header class="main-header">
+            <div class="header-title">
+                <h1>Point of Sale Billing</h1>
+                <p>Generate retail drug receipts, apply taxes, print invoices, and update inventory.</p>
+            </div>
+            
+            <div class="header-actions">
+                <button class="btn btn-secondary" onclick="clearBill()">
+                    <i class="fas fa-undo"></i>
+                    <span>Clear Bill</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Billing Workspace Layout -->
+        <div class="billing-layout">
+            <!-- Left Side: Invoice Items Entry & Billing Table -->
+            <div class="glass-card">
+                <h2><i class="fas fa-cart-plus"></i> Bill Items</h2>
+                
+                <!-- Bill Details Form -->
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="customerName">Customer Name *</label>
+                        <input type="text" id="customerName" class="form-control" placeholder="e.g. John Doe" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="customerPhone">Phone Number</label>
+                        <input type="text" id="customerPhone" class="form-control" placeholder="e.g. 9876543210">
+                    </div>
+                    <div class="form-group">
+                        <label for="doctorName">Doctor Name</label>
+                        <input type="text" id="doctorName" class="form-control" placeholder="e.g. Dr. Smith">
+                    </div>
+                </div>
+
+                <!-- Add item box -->
+                <div class="form-row" style="background: rgba(var(--primary-rgb), 0.05); padding: 15px; border-radius: var(--radius-sm); align-items: flex-end;">
+                    <div class="form-group autocomplete-container" style="flex-grow: 2;">
+                        <label for="itemSearch">Search Drug Name *</label>
+                        <input type="text" id="itemSearch" class="form-control" placeholder="Search by name or barcode..." oninput="searchBillItems()">
+                        <ul class="autocomplete-list" id="billingSuggestions" style="display: none;"></ul>
+                    </div>
+                    <div class="form-group" style="width: 100px;">
+                        <label>Price (₹)</label>
+                        <input type="text" id="itemPrice" class="form-control" readonly value="0.00" style="background: rgba(0,0,0,0.05);">
+                    </div>
+                    <div class="form-group" style="width: 80px;">
+                        <label>Stock</label>
+                        <input type="text" id="itemStock" class="form-control" readonly value="0" style="background: rgba(0,0,0,0.05);">
+                    </div>
+                    <div class="form-group" style="width: 90px;">
+                        <label for="itemQty">Qty *</label>
+                        <input type="number" id="itemQty" class="form-control" value="1" min="1" oninput="validateItemQty()">
+                    </div>
+                    <div class="form-group">
+                        <button type="button" class="btn btn-primary" onclick="addSelectedRowItem()" style="padding: 13px 20px;">
+                            <i class="fas fa-plus"></i> Add
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Items Table -->
+                <div class="table-responsive" style="margin-top: 25px;">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Medicine</th>
+                                <th>Category</th>
+                                <th>Price</th>
+                                <th style="width: 120px;">Qty</th>
+                                <th>Total</th>
+                                <th style="text-align: right;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="billItemsTableBody">
+                            <tr>
+                                <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 25px;">No items added to bill yet.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Right Side: Totals, Discounts, Payment & Saving -->
+            <div class="billing-summary-card">
+                <div class="glass-card" style="position: sticky; top: 20px;">
+                    <h2><i class="fas fa-receipt"></i> Checkout</h2>
+                    
+                    <div class="billing-summary">
+                        <div class="form-group">
+                            <label for="discountRate">Discount (%)</label>
+                            <input type="number" id="discountRate" class="form-control" value="0" min="0" max="100" oninput="recalculateTotals()">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="gstRate">GST (%)</label>
+                            <input type="number" id="gstRate" class="form-control" value="18" min="0" max="100" oninput="recalculateTotals()">
+                        </div>
+
+                        <div class="summary-row">
+                            <span>Subtotal:</span>
+                            <span id="summarySubtotal">₹0.00</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>Discount Amount:</span>
+                            <span id="summaryDiscount" style="color: var(--success);">- ₹0.00</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>GST Amount:</span>
+                            <span id="summaryGst">+ ₹0.00</span>
+                        </div>
+                        <div class="summary-row total">
+                            <span>Grand Total:</span>
+                            <span id="summaryGrandTotal">₹0.00</span>
+                        </div>
+
+                        <div class="form-group" style="margin-top: 15px;">
+                            <label>Payment Method</label>
+                            <div class="payment-methods">
+                                <div class="payment-method-card selected" id="payCash" onclick="selectPaymentMethod('Cash')">
+                                    <i class="fas fa-money-bill-wave"></i>
+                                    <span>Cash</span>
+                                </div>
+                                <div class="payment-method-card" id="payUPI" onclick="selectPaymentMethod('UPI')">
+                                    <i class="fas fa-qrcode"></i>
+                                    <span>UPI</span>
+                                </div>
+                                <div class="payment-method-card" id="payCard" onclick="selectPaymentMethod('Card')">
+                                    <i class="fas fa-credit-card"></i>
+                                    <span>Card</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary" onclick="submitBill()" style="width: 100%; margin-top: 15px; padding: 14px;">
+                            <i class="fas fa-save"></i> Save and Generate Bill
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- INVOICE PREVIEW MODAL -->
+    <div class="modal-backdrop" id="invoiceModal">
+        <div class="modal-container" style="max-width: 600px; padding: 20px;">
+            <div class="modal-header">
+                <h3>Receipt Invoice Preview</h3>
+                <button class="modal-close-btn" onclick="closeInvoiceModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body" style="max-height: 450px; overflow-y: auto;">
+                <div class="invoice-box" id="printArea">
+                    <div class="invoice-header">
+                        <div>
+                            <div class="invoice-title">💡 PHARMASYNC</div>
+                            <div style="font-size: 0.75rem;">123 Healthcare Road, Sector 5</div>
+                            <div style="font-size: 0.75rem;">GSTIN: 27AAAAA1111A1Z1</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-weight: 700; font-size: 0.9rem;" id="invoiceNum">BILL NO: #1002</div>
+                            <div style="font-size: 0.75rem;" id="invoiceDate">DATE: 2026-06-26</div>
+                        </div>
+                    </div>
+                    <div class="invoice-body">
+                        <div class="invoice-row">
+                            <span style="font-size: 0.8rem;" id="invoiceCust">CUSTOMER: John Doe</span>
+                            <span style="font-size: 0.8rem;" id="invoicePhone">PHONE: 9876543210</span>
+                        </div>
+                        <div class="invoice-row">
+                            <span style="font-size: 0.8rem;" id="invoiceDoc">DOCTOR: Dr. Smith</span>
+                            <span style="font-size: 0.8rem;" id="invoicePay">METHOD: CASH</span>
+                        </div>
+                        <table class="invoice-table">
+                            <thead>
+                                <tr>
+                                    <th>DRUG NAME</th>
+                                    <th>PRICE</th>
+                                    <th>QTY</th>
+                                    <th style="text-align: right;">TOTAL</th>
+                                </tr>
+                            </thead>
+                            <tbody id="invoiceItemsList">
+                                <!-- loaded dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="invoice-summary">
+                        <div style="font-size: 0.8rem;">SUBTOTAL: ₹<span id="invoiceSubtotal">0.00</span></div>
+                        <div style="font-size: 0.8rem; color: #000;">DISCOUNT: -₹<span id="invoiceDiscount">0.00</span></div>
+                        <div style="font-size: 0.8rem;">GST (18%): +₹<span id="invoiceGst">0.00</span></div>
+                        <div style="font-weight: 700; font-size: 1.1rem; border-top: 1px dashed #333; padding-top: 4px; width: 100%; text-align: right;">
+                            NET PAYABLE: ₹<span id="invoiceGrandTotal">0.00</span>
+                        </div>
+                    </div>
+                    <div style="text-align: center; margin-top: 25px; font-size: 0.75rem; border-top: 1px dashed #333; padding-top: 10px;">
+                        *** Thank you! Get well soon! ***
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="downloadInvoicePDF()"><i class="fas fa-file-pdf"></i> Download PDF</button>
+                <button class="btn btn-primary" onclick="printInvoice()"><i class="fas fa-print"></i> Print Invoice</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Central Script -->
+    <script src="js/script.js"></script>
+    <script>
+        let medicinesList = [];
+        let billItems = [];
+        let selectedMedicine = null;
+        let paymentMethod = "Cash";
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            await loadMedicinesDropdown();
+            
+            // Check if there is a redirection task to view a specific bill
+            const viewBillId = sessionStorage.getItem("viewBillId");
+            if (viewBillId) {
+                sessionStorage.removeItem("viewBillId");
+                await viewPastInvoice(viewBillId);
+            }
+        });
+
+        // Load all available medicines for dropdown searching
+        async function loadMedicinesDropdown() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/Medicine`);
+                if (!response.ok) throw new Error("API failed");
+                medicinesList = await response.json();
+            } catch (error) {
+                console.error("Dropdown load failed:", error);
+                showToast("Failed to load inventory dropdown", "REST API is offline.", "danger");
+            }
+        }
+
+        // Search items in billing interface autocomplete
+        function searchBillItems() {
+            const query = document.getElementById("itemSearch").value.trim().toLowerCase();
+            const list = document.getElementById("billingSuggestions");
+
+            if (!query) {
+                list.style.display = "none";
+                return;
+            }
+
+            const matches = medicinesList.filter(m => 
+                m.name.toLowerCase().includes(query) ||
+                (m.barcode && m.barcode.includes(query))
+            ).slice(0, 5);
+
+            if (matches.length === 0) {
+                list.style.display = "none";
+                return;
+            }
+
+            list.innerHTML = "";
+            matches.forEach(item => {
+                const li = document.createElement("li");
+                li.className = "autocomplete-item";
+                li.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; width:100%;">
+                        <span><strong>${item.name}</strong> (${item.category})</span>
+                        <span style="color:var(--text-muted);">Stock: ${item.quantity}</span>
+                    </div>
+                `;
+                li.onclick = () => {
+                    selectBillingItem(item);
+                };
+                list.appendChild(li);
+            });
+            list.style.display = "block";
+        }
+
+        function selectBillingItem(item) {
+            selectedMedicine = item;
+            document.getElementById("itemSearch").value = item.name;
+            document.getElementById("itemPrice").value = item.price.toFixed(2);
+            document.getElementById("itemStock").value = item.quantity;
+            document.getElementById("itemQty").value = 1;
+            document.getElementById("billingSuggestions").style.display = "none";
+            validateItemQty();
+        }
+
+        // Validate selected quantity doesn't exceed stock
+        function validateItemQty() {
+            if (!selectedMedicine) return;
+            const qtyInput = document.getElementById("itemQty");
+            const requested = parseInt(qtyInput.value) || 1;
+            
+            if (requested < 1) {
+                qtyInput.value = 1;
+                return;
+            }
+
+            if (requested > selectedMedicine.quantity) {
+                showToast("Stock Warning", `Only ${selectedMedicine.quantity} units available.`, "warning");
+                qtyInput.value = selectedMedicine.quantity;
+            }
+        }
+
+        // Close search list if clicking elsewhere
+        document.addEventListener("click", (e) => {
+            if (!e.target.closest(".autocomplete-container")) {
+                document.getElementById("billingSuggestions").style.display = "none";
+            }
+        });
+
+        // Add selected drug to receipt list
+        function addSelectedRowItem() {
+            if (!selectedMedicine) {
+                showToast("No Item Selected", "Please select a drug from search dropdown.", "warning");
+                return;
+            }
+
+            const qty = parseInt(document.getElementById("itemQty").value) || 0;
+            if (qty < 1) return;
+
+            // Check duplicate in current bill
+            const existing = billItems.find(item => item.medicineId === selectedMedicine.id);
+            if (existing) {
+                const totalQty = existing.quantity + qty;
+                if (totalQty > selectedMedicine.quantity) {
+                    showToast("Limit Reached", `Available stock is ${selectedMedicine.quantity}. Already added: ${existing.quantity}.`, "warning");
+                    return;
+                }
+                existing.quantity = totalQty;
+                existing.total = existing.quantity * existing.price;
+            } else {
+                billItems.push({
+                    medicineId: selectedMedicine.id,
+                    name: selectedMedicine.name,
+                    category: selectedMedicine.category,
+                    price: selectedMedicine.price,
+                    quantity: qty,
+                    total: qty * selectedMedicine.price
+                });
+            }
+
+            // Clear entry area
+            selectedMedicine = null;
+            document.getElementById("itemSearch").value = "";
+            document.getElementById("itemPrice").value = "0.00";
+            document.getElementById("itemStock").value = "0";
+            document.getElementById("itemQty").value = "1";
+
+            renderBillTable();
+        }
+
+        // Render current items list
+        function renderBillTable() {
+            const tbody = document.getElementById("billItemsTableBody");
+            tbody.innerHTML = "";
+
+            if (billItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 25px;">No items added to bill yet.</td></tr>`;
+                recalculateTotals();
+                return;
+            }
+
+            billItems.forEach((item, index) => {
+                tbody.innerHTML += `
+                    <tr class="item-row">
+                        <td>${index + 1}</td>
+                        <td><strong>${item.name}</strong></td>
+                        <td>${item.category}</td>
+                        <td>₹${item.price.toFixed(2)}</td>
+                        <td>
+                            <input type="number" class="form-control" style="width: 80px; padding: 6px;" value="${item.quantity}" min="1" onchange="updateRowQty(${index}, this.value)">
+                        </td>
+                        <td><strong>₹${item.total.toFixed(2)}</strong></td>
+                        <td style="text-align: right;">
+                            <button class="btn btn-danger btn-sm btn-icon" onclick="removeBillRow(${index})">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            recalculateTotals();
+        }
+
+        function updateRowQty(index, val) {
+            const newQty = parseInt(val) || 1;
+            const originalMed = medicinesList.find(m => m.id === billItems[index].medicineId);
+
+            if (newQty > originalMed.quantity) {
+                showToast("Stock Alert", `Insufficient stock. Only ${originalMed.quantity} units available.`, "warning");
+                billItems[index].quantity = originalMed.quantity;
+            } else {
+                billItems[index].quantity = Math.max(1, newQty);
+            }
+
+            billItems[index].total = billItems[index].quantity * billItems[index].price;
+            renderBillTable();
+        }
+
+        function removeBillRow(index) {
+            billItems.splice(index, 1);
+            renderBillTable();
+        }
+
+        // Recalculate billing values
+        function recalculateTotals() {
+            const subtotal = billItems.reduce((sum, item) => sum + item.total, 0);
+            const discountRate = parseFloat(document.getElementById("discountRate").value) || 0;
+            const gstRate = parseFloat(document.getElementById("gstRate").value) || 0;
+
+            const discountAmount = subtotal * (discountRate / 100);
+            const gstAmount = (subtotal - discountAmount) * (gstRate / 100);
+            const grandTotal = subtotal - discountAmount + gstAmount;
+
+            document.getElementById("summarySubtotal").innerText = "₹" + subtotal.toFixed(2);
+            document.getElementById("summaryDiscount").innerText = "- ₹" + discountAmount.toFixed(2);
+            document.getElementById("summaryGst").innerText = "+ ₹" + gstAmount.toFixed(2);
+            document.getElementById("summaryGrandTotal").innerText = "₹" + grandTotal.toFixed(2);
+        }
+
+        // Select checkout payment method
+        function selectPaymentMethod(method) {
+            paymentMethod = method;
+            document.querySelectorAll(".payment-method-card").forEach(card => card.classList.remove("selected"));
+            
+            if (method === "Cash") document.getElementById("payCash").classList.add("selected");
+            if (method === "UPI") document.getElementById("payUPI").classList.add("selected");
+            if (method === "Card") document.getElementById("payCard").classList.add("selected");
+        }
+
+        // Clear billing forms
+        function clearBill() {
+            billItems = [];
+            selectedMedicine = null;
+            paymentMethod = "Cash";
+            document.getElementById("customerName").value = "";
+            document.getElementById("customerPhone").value = "";
+            document.getElementById("doctorName").value = "";
+            document.getElementById("discountRate").value = "0";
+            document.getElementById("gstRate").value = "18";
+            document.getElementById("itemSearch").value = "";
+            document.getElementById("itemPrice").value = "0.00";
+            document.getElementById("itemStock").value = "0";
+            document.getElementById("itemQty").value = "1";
+            selectPaymentMethod("Cash");
+            renderBillTable();
+            showToast("Workspace Cleared", "Receipt fields reset successfully.", "info");
+        }
+
+        // Save Bill and Generate Receipt Invoice
+        async function submitBill() {
+            const custName = document.getElementById("customerName").value.trim();
+            const phone = document.getElementById("customerPhone").value.trim();
+            const docName = document.getElementById("doctorName").value.trim();
+            const discountRate = parseFloat(document.getElementById("discountRate").value) || 0;
+            const gstRate = parseFloat(document.getElementById("gstRate").value) || 0;
+
+            if (!custName) {
+                showToast("Required Fields", "Please enter Customer Name.", "warning");
+                return;
+            }
+
+            if (billItems.length === 0) {
+                showToast("Empty Receipt", "Please add at least one drug item.", "warning");
+                return;
+            }
+
+            const subtotal = billItems.reduce((sum, item) => sum + item.total, 0);
+            const discountAmount = subtotal * (discountRate / 100);
+            const gstAmount = (subtotal - discountAmount) * (gstRate / 100);
+            const grandTotal = subtotal - discountAmount + gstAmount;
+
+            const itemsPayload = billItems.map(item => ({
+                medicineId: item.medicineId,
+                quantity: item.quantity,
+                price: item.price,
+                total: item.total
+            }));
+
+            const payload = {
+                customerName: custName,
+                phone: phone || null,
+                doctorName: docName || null,
+                total: subtotal,
+                discount: discountAmount,
+                gst: gstAmount,
+                grandTotal: grandTotal,
+                paymentMethod: paymentMethod,
+                items: itemsPayload
+            };
+
+            showLoader(true);
+            try {
+                const response = await fetch(`${API_BASE_URL}/Billing`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                showLoader(false);
+
+                if (response.ok) {
+                    showToast("Bill Generated", `Successfully saved invoice #${result.id}!`, "success");
+                    
+                    // Open Receipt popup
+                    showInvoiceReceipt(result);
+                    
+                    // Reload medicines dropdown list (since stocks changed)
+                    loadMedicinesDropdown();
+                } else {
+                    showToast("Billing Failed", result.message || "Unable to save bill.", "danger");
+                }
+            } catch (error) {
+                showLoader(false);
+                console.error("Billing error:", error);
+                showToast("Network Error", "Unable to communicate with the billing server.", "danger");
+            }
+        }
+
+        // Show Invoice Receipt Modal
+        function showInvoiceReceipt(bill) {
+            document.getElementById("invoiceNum").innerText = `BILL NO: #100${bill.id}`;
+            document.getElementById("invoiceDate").innerText = `DATE: ${bill.billDate.split("T")[0]} ${bill.billDate.split("T")[1].substring(0,5)}`;
+            document.getElementById("invoiceCust").innerText = `CUSTOMER: ${bill.customerName}`;
+            document.getElementById("invoicePhone").innerText = `PHONE: ${bill.phone || 'N/A'}`;
+            document.getElementById("invoiceDoc").innerText = `DOCTOR: ${bill.doctorName || 'Self'}`;
+            document.getElementById("invoicePay").innerText = `METHOD: ${bill.paymentMethod}`;
+
+            const list = document.getElementById("invoiceItemsList");
+            list.innerHTML = "";
+            
+            bill.items.forEach(item => {
+                // Find matching medicine name if undefined
+                const medName = item.medicine ? item.medicine.name : (billItems.find(x => x.medicineId === item.medicineId)?.name || `Drug ID: ${item.medicineId}`);
+                
+                list.innerHTML += `
+                    <tr>
+                        <td>${medName}</td>
+                        <td>₹${item.price.toFixed(2)}</td>
+                        <td>${item.quantity}</td>
+                        <td style="text-align: right;">₹${item.total.toFixed(2)}</td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById("invoiceSubtotal").innerText = bill.total.toFixed(2);
+            document.getElementById("invoiceDiscount").innerText = bill.discount.toFixed(2);
+            document.getElementById("invoiceGst").innerText = bill.gst.toFixed(2);
+            document.getElementById("invoiceGrandTotal").innerText = bill.grandTotal.toFixed(2);
+
+            document.getElementById("invoiceModal").classList.add("show");
+        }
+
+        function closeInvoiceModal() {
+            document.getElementById("invoiceModal").classList.remove("show");
+            // Clear current workspace upon closing generated receipt modal
+            clearBill();
+        }
+
+        // Print Invoice locally
+        function printInvoice() {
+            const printContent = document.getElementById("printArea").innerHTML;
+            const originalContent = document.body.innerHTML;
+            
+            // Open window specifically for printing cleanly
+            const printWindow = window.open("", "_blank");
+            printWindow.document.write('<html><head><title>Invoice Receipt</title>');
+            printWindow.document.write('<style>');
+            printWindow.document.write('body { font-family: monospace; padding: 20px; }');
+            printWindow.document.write('.invoice-header { display: flex; justify-content: space-between; border-bottom: 2px dashed #000; padding-bottom: 10px; margin-bottom: 10px; }');
+            printWindow.document.write('.invoice-title { font-size: 1.25rem; font-weight: bold; }');
+            printWindow.document.write('.invoice-row { display: flex; justify-content: space-between; margin-bottom: 5px; }');
+            printWindow.document.write('.invoice-table { width: 100%; border-collapse: collapse; margin: 15px 0; }');
+            printWindow.document.write('.invoice-table th, .invoice-table td { border-bottom: 1px dashed #000; padding: 6px 2px; text-align: left; font-size: 0.8rem; }');
+            printWindow.document.write('.invoice-summary { border-top: 2px dashed #000; padding-top: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }');
+            printWindow.document.write('@media print { body { padding: 0; } }');
+            printWindow.document.write('</style></head>');
+            printWindow.document.write('<body onload="window.print(); window.close();">');
+            printWindow.document.write(printContent);
+            printWindow.document.write('</bo' + 'dy></ht' + 'ml>');
+            printWindow.document.close();
+        }
+
+        // Download receipt PDF using jsPDF (using modern jsPDF canvas/text commands)
+        function downloadInvoicePDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({
+                orientation: "portrait",
+                unit: "mm",
+                format: "a5"
+            });
+
+            // Get receipt values
+            const billNo = document.getElementById("invoiceNum").innerText;
+            const billDate = document.getElementById("invoiceDate").innerText;
+            const customer = document.getElementById("invoiceCust").innerText;
+            const phone = document.getElementById("invoicePhone").innerText;
+            const doctor = document.getElementById("invoiceDoc").innerText;
+            const payment = document.getElementById("invoicePay").innerText;
+            const subtotal = document.getElementById("invoiceSubtotal").innerText;
+            const discount = document.getElementById("invoiceDiscount").innerText;
+            const gst = document.getElementById("invoiceGst").innerText;
+            const netPay = document.getElementById("invoiceGrandTotal").innerText;
+
+            // Invoice layout rendering
+            doc.setFont("courier", "bold");
+            doc.setFontSize(14);
+            doc.text("PHARMASYNC RECEIPT", 10, 15);
+            doc.setFontSize(8);
+            doc.setFont("courier", "normal");
+            doc.text("123 Healthcare Road, Sector 5", 10, 20);
+            doc.text("GSTIN: 27AAAAA1111A1Z1", 10, 24);
+
+            doc.text(billNo, 95, 15);
+            doc.text(billDate, 95, 20);
+
+            doc.line(10, 28, 140, 28); // dashed line
+
+            doc.text(customer, 10, 34);
+            doc.text(phone, 90, 34);
+            doc.text(doctor, 10, 39);
+            doc.text(payment, 90, 39);
+
+            doc.line(10, 43, 140, 43);
+
+            // Table headers
+            doc.setFont("courier", "bold");
+            doc.text("DRUG NAME", 10, 48);
+            doc.text("PRICE", 75, 48);
+            doc.text("QTY", 100, 48);
+            doc.text("TOTAL", 120, 48);
+            doc.line(10, 51, 140, 51);
+
+            doc.setFont("courier", "normal");
+            let y = 56;
+            
+            // Loop items
+            const rows = document.querySelectorAll("#invoiceItemsList tr");
+            rows.forEach(row => {
+                const cols = row.querySelectorAll("td");
+                if (cols.length === 4) {
+                    const name = cols[0].innerText;
+                    const price = cols[1].innerText;
+                    const qty = cols[2].innerText;
+                    const total = cols[3].innerText;
+
+                    doc.text(name.substring(0, 25), 10, y);
+                    doc.text(price, 75, y);
+                    doc.text(qty, 100, y);
+                    doc.text(total, 120, y);
+                    y += 6;
+                }
+            });
+
+            doc.line(10, y, 140, y);
+            y += 6;
+
+            doc.text("SUBTOTAL: " + subtotal, 90, y); y += 5;
+            doc.text("DISCOUNT: -" + discount, 90, y); y += 5;
+            doc.text("GST (18%): +" + gst, 90, y); y += 5;
+            
+            doc.setFont("courier", "bold");
+            doc.setFontSize(10);
+            doc.text("NET PAYABLE: " + netPay, 85, y + 2);
+
+            doc.setFontSize(8);
+            doc.setFont("courier", "normal");
+            doc.text("*** Thank you! Get well soon! ***", 40, y + 15);
+
+            // Save the PDF
+            doc.save(`invoice_${billNo.replace("#", "")}.pdf`);
+            showToast("PDF Downloaded", "Receipt invoice document saved locally.", "success");
+        }
+
+        // View past invoice details (when clicked from Dashboard)
+        async function viewPastInvoice(id) {
+            showLoader(true);
+            try {
+                const response = await fetch(`${API_BASE_URL}/Billing/${id}`);
+                if (!response.ok) throw new Error("Load failed");
+                const bill = await response.json();
+                showLoader(false);
+                
+                showInvoiceReceipt(bill);
+            } catch (error) {
+                showLoader(false);
+                console.error("View bill error:", error);
+                showToast("Failed to load invoice details", "Invoice not found in database.", "danger");
+            }
+        }
+    </script>
+</body>
+</html>

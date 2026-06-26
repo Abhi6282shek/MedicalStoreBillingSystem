@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmaSync - Medicine Management</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .filter-row {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        @media (max-width: 900px) {
+            .filter-row {
+                grid-template-columns: 1fr;
+            }
+        }
+        .form-image-preview {
+            width: 80px;
+            height: 80px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+            background: var(--input-bg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        .form-image-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar placeholder loaded dynamically by script.js -->
+    <div id="sidebarPlaceholder"></div>
+
+    <main class="main-content">
+        <!-- Main Header -->
+        <header class="main-header">
+            <div class="header-title">
+                <h1>Medicines Inventory</h1>
+                <p>Manage and track pharmacy drug stocks, categories, expiry, and prices.</p>
+            </div>
+            
+            <div class="header-actions">
+                <button class="btn btn-primary" onclick="openAddModal()">
+                    <i class="fas fa-plus"></i>
+                    <span>Add Medicine</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Search, Sort and Filters -->
+        <div class="glass-card">
+            <div class="filter-row">
+                <!-- Search bar with suggestions -->
+                <div class="autocomplete-container">
+                    <input type="text" id="searchBar" class="form-control" placeholder="Search by name, company, disease, barcode..." oninput="handleSearchInput()">
+                    <ul class="autocomplete-list" id="searchSuggestions" style="display: none;"></ul>
+                </div>
+                
+                <!-- Category Filter -->
+                <select id="filterCategory" class="form-control" onchange="applyFilters()">
+                    <option value="">All Categories</option>
+                    <option value="Tablet">Tablet</option>
+                    <option value="Capsule">Capsule</option>
+                    <option value="Syrup">Syrup</option>
+                    <option value="Injection">Injection</option>
+                    <option value="Cream">Cream</option>
+                    <option value="Drops">Drops</option>
+                    <option value="Powder">Powder</option>
+                    <option value="Medical Equipment">Medical Equipment</option>
+                    <option value="First Aid">First Aid</option>
+                </select>
+
+                <!-- Stock Status Filter -->
+                <select id="filterStock" class="form-control" onchange="applyFilters()">
+                    <option value="">All Stock Status</option>
+                    <option value="Available">Available Stock</option>
+                    <option value="LowStock">Low Stock (≤10)</option>
+                    <option value="OutOfStock">Out of Stock (0)</option>
+                    <option value="NearExpiry">Near Expiry (≤30 Days)</option>
+                    <option value="Expired">Expired</option>
+                </select>
+
+                <!-- Sorting Selection -->
+                <select id="sortBy" class="form-control" onchange="applyFilters()">
+                    <option value="name">Sort by Name (A-Z)</option>
+                    <option value="price">Sort by Price</option>
+                    <option value="expiry">Sort by Expiry Date</option>
+                    <option value="stock">Sort by Stock Qty</option>
+                    <option value="category">Sort by Category</option>
+                </select>
+
+                <!-- Sort Order -->
+                <select id="sortOrder" class="form-control" onchange="applyFilters()">
+                    <option value="asc">Ascending</option>
+                    <option value="desc">Descending</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Inventory List Table -->
+        <div class="glass-card">
+            <div class="table-responsive">
+                <table class="custom-table">
+                    <thead>
+                        <tr>
+                            <th>Image</th>
+                            <th>Name</th>
+                            <th>Category</th>
+                            <th>Company</th>
+                            <th>Batch</th>
+                            <th>Expiry</th>
+                            <th>Price</th>
+                            <th>Stock</th>
+                            <th style="text-align: right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="medicineTableBody">
+                        <tr>
+                            <td colspan="9" style="text-align: center; color: var(--text-muted); padding: 40px;">
+                                <i class="fas fa-spinner fa-spin fa-2x" style="margin-bottom: 10px; display: block;"></i> Loading stock data...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- Pagination Controls -->
+            <div class="pagination" id="paginationControls"></div>
+        </div>
+    </main>
+
+    <!-- ADD/EDIT MEDICINE POPUP MODAL -->
+    <div class="modal-backdrop" id="medicineModal">
+        <div class="modal-container" style="max-width: 650px;">
+            <div class="modal-header">
+                <h3 id="modalTitle">Add New Medicine</h3>
+                <button class="modal-close-btn" onclick="closeModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="medicineForm" onsubmit="saveMedicine(event)">
+                <input type="hidden" id="medId">
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="medName">Medicine Name *</label>
+                            <input type="text" id="medName" class="form-control" required placeholder="e.g. Paracetamol 500mg">
+                        </div>
+                        <div class="form-group">
+                            <label for="medCategory">Category *</label>
+                            <select id="medCategory" class="form-control" required>
+                                <option value="Tablet">Tablet</option>
+                                <option value="Capsule">Capsule</option>
+                                <option value="Syrup">Syrup</option>
+                                <option value="Injection">Injection</option>
+                                <option value="Cream">Cream</option>
+                                <option value="Drops">Drops</option>
+                                <option value="Powder">Powder</option>
+                                <option value="Medical Equipment">Medical Equipment</option>
+                                <option value="First Aid">First Aid</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="medCompany">Manufacturer/Company</label>
+                            <input type="text" id="medCompany" class="form-control" placeholder="e.g. Pfizer">
+                        </div>
+                        <div class="form-group">
+                            <label for="medDisease">Disease/Target Symptom</label>
+                            <input type="text" id="medDisease" class="form-control" placeholder="e.g. Fever, Infection">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="medBatch">Batch Number</label>
+                            <input type="text" id="medBatch" class="form-control" placeholder="e.g. B204">
+                        </div>
+                        <div class="form-group">
+                            <label for="medBarcode">Barcode / EAN</label>
+                            <input type="text" id="medBarcode" class="form-control" placeholder="Barcode scanner entry">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="medMfgDate">Manufacture Date</label>
+                            <input type="date" id="medMfgDate" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label for="medExpDate">Expiry Date</label>
+                            <input type="date" id="medExpDate" class="form-control">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="medPrice">Price (₹) *</label>
+                            <input type="number" step="0.01" min="0" id="medPrice" class="form-control" required placeholder="0.00">
+                        </div>
+                        <div class="form-group">
+                            <label for="medQty">Stock Quantity *</label>
+                            <input type="number" min="0" id="medQty" class="form-control" required placeholder="0">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label for="medDesc">Description</label>
+                            <textarea id="medDesc" class="form-control" style="resize: vertical; height: 60px;" placeholder="Optional description of usage..."></textarea>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="medImage">Image Link/URL</label>
+                            <input type="text" id="medImage" class="form-control" placeholder="https://..." oninput="previewImage(this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>Image Preview</label>
+                            <div class="form-image-preview" id="imagePreview">
+                                <i class="fas fa-image" style="color: var(--text-muted);"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveBtn">Save Medicine</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Central Script -->
+    <script src="js/script.js"></script>
+    <script>
+        let fullInventory = [];
+        let filteredInventory = [];
+        
+        // Pagination vars
+        const itemsPerPage = 8;
+        let currentPage = 1;
+
+        document.addEventListener("DOMContentLoaded", () => {
+            loadInventory();
+
+            // Adjust views based on user role
+            const role = localStorage.getItem("role") || "Admin";
+            if (role !== "Admin") {
+                // Hide header Actions column
+                const headers = document.querySelectorAll(".custom-table th");
+                if (headers.length > 0) {
+                    headers[headers.length - 1].style.display = "none";
+                }
+                // Hide Add Medicine button
+                const addBtn = document.querySelector(".header-actions button");
+                if (addBtn) addBtn.style.display = "none";
+            }
+        });
+
+        // Load all medicines from backend API
+        async function loadInventory() {
+            showLoader(true);
+            try {
+                const response = await fetch(`${API_BASE_URL}/Medicine`);
+                if (!response.ok) throw new Error("Load failed");
+                fullInventory = await response.json();
+                filteredInventory = [...fullInventory];
+                currentPage = 1;
+                applyFilters();
+            } catch (error) {
+                console.error("Error loading medicines:", error);
+                showToast("Failed to load inventory", "Error communicating with API database.", "danger");
+            }
+            showLoader(false);
+        }
+
+        // Apply Search, Sort, Filters on client side for responsive updates
+        function applyFilters() {
+            const query = document.getElementById("searchBar").value.trim().toLowerCase();
+            const category = document.getElementById("filterCategory").value;
+            const stockStatus = document.getElementById("filterStock").value;
+            const sortBy = document.getElementById("sortBy").value;
+            const sortOrder = document.getElementById("sortOrder").value;
+            const today = new Date();
+
+            let result = [...fullInventory];
+
+            // 1. Search filter
+            if (query) {
+                result = result.filter(m => 
+                    m.name.toLowerCase().includes(query) ||
+                    (m.company && m.company.toLowerCase().includes(query)) ||
+                    (m.disease && m.disease.toLowerCase().includes(query)) ||
+                    (m.barcode && m.barcode.includes(query)) ||
+                    (m.batchNumber && m.batchNumber.toLowerCase().includes(query))
+                );
+            }
+
+            // 2. Category filter
+            if (category) {
+                result = result.filter(m => m.category === category);
+            }
+
+            // 3. Stock Status filter
+            if (stockStatus) {
+                if (stockStatus === "Available") {
+                    result = result.filter(m => m.quantity > 0);
+                } else if (stockStatus === "LowStock") {
+                    result = result.filter(m => m.quantity > 0 && m.quantity <= 10);
+                } else if (stockStatus === "OutOfStock") {
+                    result = result.filter(m => m.quantity === 0);
+                } else if (stockStatus === "Expired") {
+                    result = result.filter(m => m.expiry && new Date(m.expiry) < today);
+                } else if (stockStatus === "NearExpiry") {
+                    const nextMonth = new Date();
+                    nextMonth.setDate(today.getDate() + 30);
+                    result = result.filter(m => m.expiry && new Date(m.expiry) >= today && new Date(m.expiry) <= nextMonth);
+                }
+            }
+
+            // 4. Sorting
+            result.sort((a, b) => {
+                let valA, valB;
+                
+                if (sortBy === "name") {
+                    valA = a.name.toLowerCase();
+                    valB = b.name.toLowerCase();
+                } else if (sortBy === "price") {
+                    valA = a.price;
+                    valB = b.price;
+                } else if (sortBy === "stock") {
+                    valA = a.quantity;
+                    valB = b.quantity;
+                } else if (sortBy === "expiry") {
+                    valA = a.expiry ? new Date(a.expiry).getTime() : Infinity;
+                    valB = b.expiry ? new Date(b.expiry).getTime() : Infinity;
+                } else if (sortBy === "category") {
+                    valA = a.category.toLowerCase();
+                    valB = b.category.toLowerCase();
+                }
+
+                if (valA < valB) return sortOrder === "asc" ? -1 : 1;
+                if (valA > valB) return sortOrder === "asc" ? 1 : -1;
+                return 0;
+            });
+
+            filteredInventory = result;
+            renderTable();
+        }
+
+        // Render paginated data to UI
+        function renderTable() {
+            const tbody = document.getElementById("medicineTableBody");
+            tbody.innerHTML = "";
+
+            if (filteredInventory.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 30px;">No matching medicines found.</td></tr>`;
+                document.getElementById("paginationControls").innerHTML = "";
+                return;
+            }
+
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = Math.min(startIndex + itemsPerPage, filteredInventory.length);
+            const paginatedItems = filteredInventory.slice(startIndex, endIndex);
+            const today = new Date();
+
+            paginatedItems.forEach(med => {
+                // Determine stock badge
+                let stockBadge = `<span class="badge badge-success">${med.quantity} Units</span>`;
+                if (med.quantity === 0) {
+                    stockBadge = `<span class="badge badge-danger">Out of Stock</span>`;
+                } else if (med.quantity <= 10) {
+                    stockBadge = `<span class="badge badge-warning">Low Stock (${med.quantity})</span>`;
+                }
+
+                // Determine expiry status
+                let expiryText = "-";
+                if (med.expiry) {
+                    const expDate = new Date(med.expiry);
+                    const formattedDate = expDate.toISOString().split("T")[0];
+                    if (expDate < today) {
+                        expiryText = `<span style="color: var(--danger); font-weight: 700;">${formattedDate} (Expired)</span>`;
+                    } else {
+                        const daysLeft = Math.round((expDate - today) / (1000 * 60 * 60 * 24));
+                        if (daysLeft <= 30) {
+                            expiryText = `<span style="color: var(--warning); font-weight: 700;">${formattedDate} (${daysLeft}d left)</span>`;
+                        } else {
+                            expiryText = formattedDate;
+                        }
+                    }
+                }
+
+                // Image preview placeholder or custom
+                const imgTag = med.image 
+                    ? `<img src="${med.image}" style="width: 40px; height: 40px; border-radius: 8px; object-fit: cover;">`
+                    : `<div style="width: 40px; height: 40px; border-radius: 8px; background: rgba(var(--primary-rgb),0.1); color: var(--primary); display: flex; align-items: center; justify-content: center;"><i class="fas fa-pills"></i></div>`;
+
+                let actionCellHtml = "";
+                const role = localStorage.getItem("role") || "Admin";
+                if (role === "Admin") {
+                    actionCellHtml = `
+                        <td style="text-align: right;">
+                            <button class="btn btn-secondary btn-sm btn-icon" onclick="editMedicine(${med.id})" title="Edit">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="btn btn-danger btn-sm btn-icon" onclick="confirmDelete(${med.id}, '${med.name.replace("'", "\\'")}')" title="Delete">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    `;
+                }
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${imgTag}</td>
+                        <td>
+                            <strong>${med.name}</strong>
+                            <div style="font-size: 0.75rem; color: var(--text-muted);">Barcode: ${med.barcode || 'N/A'}</div>
+                        </td>
+                        <td>${med.category}</td>
+                        <td>${med.company || '-'}</td>
+                        <td><span class="badge badge-info">${med.batchNumber || '-'}</span></td>
+                        <td>${expiryText}</td>
+                        <td><strong>₹${med.price.toFixed(2)}</strong></td>
+                        <td>${stockBadge}</td>
+                        ${actionCellHtml}
+                    </tr>
+                `;
+            });
+
+            renderPagination();
+        }
+
+        // Render pagination buttons
+        function renderPagination() {
+            const pagination = document.getElementById("paginationControls");
+            pagination.innerHTML = "";
+
+            const totalPages = Math.ceil(filteredInventory.length / itemsPerPage);
+            if (totalPages <= 1) return;
+
+            // Back button
+            const prevBtn = document.createElement("button");
+            prevBtn.className = "page-btn";
+            prevBtn.innerHTML = '<i class="fas fa-chevron-left"></i>';
+            prevBtn.disabled = currentPage === 1;
+            prevBtn.onclick = () => { currentPage--; renderTable(); };
+            pagination.appendChild(prevBtn);
+
+            // Page numbers
+            for (let i = 1; i <= totalPages; i++) {
+                const pageBtn = document.createElement("button");
+                pageBtn.className = `page-btn ${i === currentPage ? "active" : ""}`;
+                pageBtn.innerText = i;
+                pageBtn.onclick = () => { currentPage = i; renderTable(); };
+                pagination.appendChild(pageBtn);
+            }
+
+            // Next button
+            const nextBtn = document.createElement("button");
+            nextBtn.className = "page-btn";
+            nextBtn.innerHTML = '<i class="fas fa-chevron-right"></i>';
+            nextBtn.disabled = currentPage === totalPages;
+            nextBtn.onclick = () => { currentPage++; renderTable(); };
+            pagination.appendChild(nextBtn);
+        }
+
+        // Search Input Suggestions Dropdown
+        function handleSearchInput() {
+            const query = document.getElementById("searchBar").value.trim().toLowerCase();
+            const suggestions = document.getElementById("searchSuggestions");
+            
+            if (!query) {
+                suggestions.style.display = "none";
+                applyFilters();
+                return;
+            }
+
+            // Filter top matches for suggestions
+            const matches = fullInventory.filter(m => m.name.toLowerCase().includes(query)).slice(0, 5);
+            
+            if (matches.length === 0) {
+                suggestions.style.display = "none";
+                applyFilters();
+                return;
+            }
+
+            suggestions.innerHTML = "";
+            matches.forEach(item => {
+                const li = document.createElement("li");
+                li.className = "autocomplete-item";
+                li.innerHTML = `<i class="fas fa-pills" style="margin-right: 10px;"></i> <strong>${item.name}</strong> (${item.category})`;
+                li.onclick = () => {
+                    document.getElementById("searchBar").value = item.name;
+                    suggestions.style.display = "none";
+                    applyFilters();
+                };
+                suggestions.appendChild(li);
+            });
+
+            suggestions.style.display = "block";
+            applyFilters();
+        }
+
+        // Close search suggestions when clicking outside
+        document.addEventListener("click", (e) => {
+            if (!e.target.closest(".autocomplete-container")) {
+                document.getElementById("searchSuggestions").style.display = "none";
+            }
+        });
+
+        // Image preview loader
+        function previewImage(url) {
+            const preview = document.getElementById("imagePreview");
+            if (url) {
+                preview.innerHTML = `<img src="${url}" onerror="this.src=''; this.innerHTML='<i class=\'fas fa-exclamation-triangle\' style=\'color: var(--danger)\'></i>';">`;
+            } else {
+                preview.innerHTML = `<i class="fas fa-image" style="color: var(--text-muted);"></i>`;
+            }
+        }
+
+        // Modal triggers
+        function openAddModal() {
+            document.getElementById("medicineForm").reset();
+            document.getElementById("medId").value = "";
+            document.getElementById("modalTitle").innerText = "Add New Medicine";
+            document.getElementById("saveBtn").innerText = "Add Medicine";
+            document.getElementById("imagePreview").innerHTML = `<i class="fas fa-image" style="color: var(--text-muted);"></i>`;
+            document.getElementById("medicineModal").classList.add("show");
+        }
+
+        async function editMedicine(id) {
+            showLoader(true);
+            try {
+                const response = await fetch(`${API_BASE_URL}/Medicine/${id}`);
+                if (!response.ok) throw new Error("Load failed");
+                const med = await response.json();
+                
+                document.getElementById("medId").value = med.id;
+                document.getElementById("medName").value = med.name;
+                document.getElementById("medCategory").value = med.category;
+                document.getElementById("medCompany").value = med.company || "";
+                document.getElementById("medDisease").value = med.disease || "";
+                document.getElementById("medBatch").value = med.batchNumber || "";
+                document.getElementById("medBarcode").value = med.barcode || "";
+                
+                if (med.manufactureDate) {
+                    document.getElementById("medMfgDate").value = med.manufactureDate.split("T")[0];
+                } else {
+                    document.getElementById("medMfgDate").value = "";
+                }
+                
+                if (med.expiry) {
+                    document.getElementById("medExpDate").value = med.expiry.split("T")[0];
+                } else {
+                    document.getElementById("medExpDate").value = "";
+                }
+
+                document.getElementById("medPrice").value = med.price;
+                document.getElementById("medQty").value = med.quantity;
+                document.getElementById("medDesc").value = med.description || "";
+                document.getElementById("medImage").value = med.image || "";
+                
+                previewImage(med.image);
+
+                document.getElementById("modalTitle").innerText = "Edit Medicine Info";
+                document.getElementById("saveBtn").innerText = "Save Changes";
+                document.getElementById("medicineModal").classList.add("show");
+            } catch (error) {
+                console.error("Edit load failed:", error);
+                showToast("Failed to load medicine info", "Database connection lost.", "danger");
+            }
+            showLoader(false);
+        }
+
+        function closeModal() {
+            document.getElementById("medicineModal").classList.remove("show");
+        }
+
+        // Save (Add/Edit) Medicine
+        async function saveMedicine(e) {
+            e.preventDefault();
+            
+            const id = document.getElementById("medId").value;
+            const name = document.getElementById("medName").value.trim();
+            const category = document.getElementById("medCategory").value;
+            const company = document.getElementById("medCompany").value.trim();
+            const disease = document.getElementById("medDisease").value.trim();
+            const batchNumber = document.getElementById("medBatch").value.trim();
+            const barcode = document.getElementById("medBarcode").value.trim();
+            const mfgInput = document.getElementById("medMfgDate").value;
+            const expInput = document.getElementById("medExpDate").value;
+            const price = parseFloat(document.getElementById("medPrice").value);
+            const quantity = parseInt(document.getElementById("medQty").value);
+            const description = document.getElementById("medDesc").value.trim();
+            const image = document.getElementById("medImage").value.trim();
+
+            // Client Validation checks
+            if (!name || !category || isNaN(price) || isNaN(quantity)) {
+                showToast("Required Fields", "Please fill in all mandatory fields.", "warning");
+                return;
+            }
+            if (price < 0) {
+                showToast("Invalid Price", "Price cannot be negative.", "warning");
+                return;
+            }
+            if (quantity < 0) {
+                showToast("Invalid Quantity", "Stock quantity cannot be negative.", "warning");
+                return;
+            }
+            if (mfgInput && expInput && new Date(mfgInput) >= new Date(expInput)) {
+                showToast("Invalid Dates", "Expiry Date must be after Manufacture Date.", "warning");
+                return;
+            }
+
+            const payload = {
+                name,
+                category,
+                company: company || null,
+                disease: disease || null,
+                batchNumber: batchNumber || null,
+                barcode: barcode || null,
+                manufactureDate: mfgInput ? new Date(mfgInput).toISOString() : null,
+                expiry: expInput ? new Date(expInput).toISOString() : null,
+                price,
+                quantity,
+                description: description || null,
+                image: image || null
+            };
+
+            showLoader(true);
+            try {
+                let url = `${API_BASE_URL}/Medicine`;
+                let method = "POST";
+                
+                if (id) {
+                    payload.id = parseInt(id);
+                    url += `/${id}`;
+                    method = "PUT";
+                }
+
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                showLoader(false);
+
+                if (response.ok) {
+                    showToast(
+                        id ? "Medicine Updated" : "Medicine Added",
+                        `Successfully saved '${name}' in inventory.`,
+                        "success"
+                    );
+                    closeModal();
+                    loadInventory();
+                } else {
+                    showToast("Failed to Save", result.message || "An error occurred.", "danger");
+                }
+            } catch (error) {
+                showLoader(false);
+                console.error("Save error:", error);
+                showToast("Network Error", "Unable to communicate with the REST API server.", "danger");
+            }
+        }
+
+        // Delete Confirm Dialog Popup
+        function confirmDelete(id, name) {
+            if (confirm(`Are you sure you want to permanently delete '${name}' from inventory?\nThis action cannot be undone.`)) {
+                deleteMedicine(id);
+            }
+        }
+
+        async function deleteMedicine(id) {
+            showLoader(true);
+            try {
+                const response = await fetch(`${API_BASE_URL}/Medicine/${id}`, {
+                    method: "DELETE"
+                });
+                
+                showLoader(false);
+                if (response.ok) {
+                    showToast("Medicine Deleted", "Successfully removed drug from inventory.", "success");
+                    loadInventory();
+                } else {
+                    const res = await response.json();
+                    showToast("Deletion Failed", res.message || "Failed to remove.", "danger");
+                }
+            } catch (error) {
+                showLoader(false);
+                console.error("Delete error:", error);
+                showToast("Connection Error", "API server is offline.", "danger");
+            }
+        }
+    </script>
+</body>
+</html>

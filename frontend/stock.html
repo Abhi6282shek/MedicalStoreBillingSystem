@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmaSync - Stock Control</title>
+    <!-- Google Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .stock-tabs {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .stock-tab-card {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius-md);
+            padding: 16px;
+            text-align: center;
+            cursor: pointer;
+            backdrop-filter: blur(10px);
+            transition: var(--transition);
+        }
+
+        .stock-tab-card:hover {
+            transform: translateY(-3px);
+            border-color: var(--primary);
+        }
+
+        .stock-tab-card.active {
+            background: linear-gradient(135deg, var(--primary) 0%, #0090ff 100%);
+            color: white;
+            border-color: var(--primary);
+            box-shadow: 0 4px 15px rgba(0, 110, 255, 0.2);
+        }
+
+        .stock-tab-card .tab-val {
+            font-family: var(--font-heading);
+            font-size: 1.6rem;
+            font-weight: 800;
+            margin-bottom: 4px;
+        }
+
+        .stock-tab-card .tab-lbl {
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            opacity: 0.8;
+        }
+
+        .qty-adjust-box {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .qty-adjust-input {
+            width: 70px;
+            text-align: center;
+            padding: 8px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+            background: var(--input-bg);
+            font-weight: 700;
+        }
+
+        @media (max-width: 900px) {
+            .stock-tabs {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Sidebar placeholder loaded dynamically by script.js -->
+    <div id="sidebarPlaceholder"></div>
+
+    <main class="main-content">
+        <!-- Main Header -->
+        <header class="main-header">
+            <div class="header-title">
+                <h1>Stock Management & Controls</h1>
+                <p>Track medicine levels, handle quick inventory replenishments, and view automated alerts.</p>
+            </div>
+        </header>
+
+        <!-- Stock Summary Navigation Tabs -->
+        <div class="stock-tabs">
+            <div class="stock-tab-card active" id="tabAll" onclick="selectStockTab('All')">
+                <div class="tab-val" id="valAll">0</div>
+                <div class="tab-lbl">Available Stock</div>
+            </div>
+            <div class="stock-tab-card" id="tabLowStock" onclick="selectStockTab('LowStock')">
+                <div class="tab-val" id="valLowStock" style="color: var(--warning);">0</div>
+                <div class="tab-lbl">Low Stock</div>
+            </div>
+            <div class="stock-tab-card" id="tabOutOfStock" onclick="selectStockTab('OutOfStock')">
+                <div class="tab-val" id="valOutOfStock" style="color: var(--danger);">0</div>
+                <div class="tab-lbl">Out of Stock</div>
+            </div>
+            <div class="stock-tab-card" id="tabNearExpiry" onclick="selectStockTab('NearExpiry')">
+                <div class="tab-val" id="valNearExpiry" style="color: var(--warning);">0</div>
+                <div class="tab-lbl">Near Expiry</div>
+            </div>
+            <div class="stock-tab-card" id="tabExpired" onclick="selectStockTab('Expired')">
+                <div class="tab-val" id="valExpired" style="color: var(--danger);">0</div>
+                <div class="tab-lbl">Expired Drugs</div>
+            </div>
+        </div>
+
+        <!-- Warning system banner -->
+        <div id="alertBanner" style="display: none; margin-bottom: 25px;"></div>
+
+        <!-- Stock Details Grid Card -->
+        <div class="glass-card">
+            <div class="glass-card-header">
+                <h2 id="stockSectionTitle"><i class="fas fa-boxes"></i> Available Stock</h2>
+                <div style="width: 250px;">
+                    <input type="text" id="stockSearch" class="form-control" placeholder="Search filtered table..."
+                        oninput="filterStockTable()">
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="custom-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Medicine Name</th>
+                            <th>Category</th>
+                            <th>Batch No</th>
+                            <th>Expiry</th>
+                            <th>Current Stock</th>
+                            <th style="width: 200px;">Adjust Quantity</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stockTableBody">
+                        <tr>
+                            <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">Loading
+                                stock listings...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Central Script -->
+    <script src="js/script.js"></script>
+    <script>
+        let fullStock = [];
+        let filteredStock = [];
+        let currentTab = "All";
+
+        document.addEventListener("DOMContentLoaded", () => {
+            loadStockDetails();
+        });
+
+        // Load all stock items from API
+        async function loadStockDetails() {
+            showLoader(true);
+            try {
+                const response = await fetch(`${API_BASE_URL}/Medicine`);
+                if (!response.ok) throw new Error("Load failed");
+                fullStock = await response.json();
+
+                calculateSummaryCounts();
+                selectStockTab(currentTab);
+            } catch (error) {
+                console.error("Stock load failed:", error);
+                showToast("Failed to load inventory levels", "REST API connection failure.", "danger");
+            }
+            showLoader(false);
+        }
+
+        // Calculate summary counters for tabs
+        function calculateSummaryCounts() {
+            const today = new Date();
+            const nextMonth = new Date();
+            nextMonth.setDate(today.getDate() + 30);
+
+            const allCount = fullStock.filter(m => m.quantity > 0).length;
+            const lowCount = fullStock.filter(m => m.quantity > 0 && m.quantity <= 10).length;
+            const oosCount = fullStock.filter(m => m.quantity === 0).length;
+            const expCount = fullStock.filter(m => m.expiry && new Date(m.expiry) < today).length;
+            const nearExpCount = fullStock.filter(m => m.expiry && new Date(m.expiry) >= today && new Date(m.expiry) <= nextMonth).length;
+
+            document.getElementById("valAll").innerText = allCount;
+            document.getElementById("valLowStock").innerText = lowCount;
+            document.getElementById("valOutOfStock").innerText = oosCount;
+            document.getElementById("valNearExpiry").innerText = nearExpCount;
+            document.getElementById("valExpired").innerText = expCount;
+
+            // Update warning alert banners
+            const banner = document.getElementById("alertBanner");
+            if (oosCount > 0 || lowCount > 0 || expCount > 0) {
+                let alertHtml = `
+                    <div class="glass-card" style="border-left: 5px solid var(--danger); padding: 15px 25px; margin-bottom:0;">
+                        <div style="display:flex; align-items:center; gap:15px; color:var(--text-heading);">
+                            <i class="fas fa-exclamation-triangle fa-2x" style="color:var(--danger)"></i>
+                            <div>
+                                <strong>System Warnings:</strong> There are 
+                                ${oosCount > 0 ? `<span style="color:var(--danger); font-weight:700;">${oosCount} Out of Stock</span> medicines, ` : ''}
+                                ${lowCount > 0 ? `<span style="color:var(--warning); font-weight:700;">${lowCount} Low Stock</span> medicines, ` : ''}
+                                ${expCount > 0 ? `<span style="color:var(--danger); font-weight:700;">${expCount} Expired</span> drugs ` : ''}
+                                requiring attention.
+                            </div>
+                        </div>
+                    </div>
+                `;
+                banner.innerHTML = alertHtml;
+                banner.style.display = "block";
+            } else {
+                banner.style.display = "none";
+            }
+        }
+
+        // Handle navigation between tabs
+        function selectStockTab(tab) {
+            currentTab = tab;
+
+            document.querySelectorAll(".stock-tab-card").forEach(card => card.classList.remove("active"));
+
+            if (tab === "All") document.getElementById("tabAll").classList.add("active");
+            if (tab === "LowStock") document.getElementById("tabLowStock").classList.add("active");
+            if (tab === "OutOfStock") document.getElementById("tabOutOfStock").classList.add("active");
+            if (tab === "NearExpiry") document.getElementById("tabNearExpiry").classList.add("active");
+            if (tab === "Expired") document.getElementById("tabExpired").classList.add("active");
+
+            // Filter data
+            const today = new Date();
+            const nextMonth = new Date();
+            nextMonth.setDate(today.getDate() + 30);
+
+            if (tab === "All") {
+                filteredStock = fullStock.filter(m => m.quantity > 0);
+                document.getElementById("stockSectionTitle").innerHTML = `<i class="fas fa-boxes"></i> Available Stock`;
+            } else if (tab === "LowStock") {
+                filteredStock = fullStock.filter(m => m.quantity > 0 && m.quantity <= 10);
+                document.getElementById("stockSectionTitle").innerHTML = `<i class="fas fa-exclamation-triangle" style="color:var(--warning)"></i> Low Stock Alert`;
+            } else if (tab === "OutOfStock") {
+                filteredStock = fullStock.filter(m => m.quantity === 0);
+                document.getElementById("stockSectionTitle").innerHTML = `<i class="fas fa-times-circle" style="color:var(--danger)"></i> Out of Stock Inventory`;
+            } else if (tab === "Expired") {
+                filteredStock = fullStock.filter(m => m.expiry && new Date(m.expiry) < today);
+                document.getElementById("stockSectionTitle").innerHTML = `<i class="fas fa-calendar-times" style="color:var(--danger)"></i> Expired Medicines`;
+            } else if (tab === "NearExpiry") {
+                filteredStock = fullStock.filter(m => m.expiry && new Date(m.expiry) >= today && new Date(m.expiry) <= nextMonth);
+                document.getElementById("stockSectionTitle").innerHTML = `<i class="fas fa-hourglass-half" style="color:var(--warning)"></i> Near Expiry Medicines (≤30 Days)`;
+            }
+
+            renderStockTable();
+        }
+
+        // Render stock details table
+        function renderStockTable(list = filteredStock) {
+            const tbody = document.getElementById("stockTableBody");
+            tbody.innerHTML = "";
+
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 25px;">No stock records matching this view.</td></tr>`;
+                return;
+            }
+
+            const today = new Date();
+
+            list.forEach(med => {
+                let stockBadge = `<span class="badge badge-success">${med.quantity} Units</span>`;
+                if (med.quantity === 0) {
+                    stockBadge = `<span class="badge badge-danger">Out of Stock</span>`;
+                } else if (med.quantity <= 10) {
+                    stockBadge = `<span class="badge badge-warning">Low Stock (${med.quantity})</span>`;
+                }
+
+                let expHtml = "-";
+                if (med.expiry) {
+                    const expDate = new Date(med.expiry);
+                    const formatted = expDate.toISOString().split("T")[0];
+                    if (expDate < today) {
+                        expHtml = `<span style="color: var(--danger); font-weight:700;">${formatted}</span>`;
+                    } else {
+                        expHtml = formatted;
+                    }
+                }
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td>#${med.id}</td>
+                        <td><strong>${med.name}</strong></td>
+                        <td>${med.category}</td>
+                        <td><span class="badge badge-info">${med.batchNumber || '-'}</span></td>
+                        <td>${expHtml}</td>
+                        <td>${stockBadge}</td>
+                        <td>
+                            <div class="qty-adjust-box">
+                                <button class="btn btn-secondary btn-sm" style="padding:6px 12px;" onclick="adjustStockValue(${med.id}, -10)">-10</button>
+                                <button class="btn btn-secondary btn-sm" style="padding:6px 10px;" onclick="adjustStockValue(${med.id}, -1)">-1</button>
+                                <input type="number" id="qtyInput_${med.id}" class="qty-adjust-input" value="1" min="1">
+                                <button class="btn btn-secondary btn-sm" style="padding:6px 10px;" onclick="adjustStockValue(${med.id}, 1)">+1</button>
+                                <button class="btn btn-secondary btn-sm" style="padding:6px 12px;" onclick="adjustStockValue(${med.id}, 10)">+10</button>
+                            </div>
+                        </td>
+                        <td>
+                            <button class="btn btn-primary btn-sm" onclick="saveStockAdjustment(${med.id}, '${med.name.replace("'", "\\'")}')">
+                                Update
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        // Table search filtering
+        function filterStockTable() {
+            const query = document.getElementById("stockSearch").value.trim().toLowerCase();
+            if (!query) {
+                renderStockTable(filteredStock);
+                return;
+            }
+
+            const searchResults = filteredStock.filter(m =>
+                m.name.toLowerCase().includes(query) ||
+                m.category.toLowerCase().includes(query) ||
+                (m.batchNumber && m.batchNumber.toLowerCase().includes(query))
+            );
+            renderStockTable(searchResults);
+        }
+
+        // Direct quantity adjustments values helper
+        function adjustStockValue(id, diff) {
+            const input = document.getElementById(`qtyInput_${id}`);
+            let val = parseInt(input.value) || 1;
+            val = Math.max(1, val + diff);
+            input.value = val;
+        }
+
+        // POST stock changes to API
+        async function saveStockAdjustment(id, name) {
+            const qtyChangeInput = document.getElementById(`qtyInput_${id}`);
+            const changeQty = parseInt(qtyChangeInput.value) || 0;
+
+            if (changeQty <= 0) {
+                showToast("Invalid Input", "Quantity to adjust must be greater than zero.", "warning");
+                return;
+            }
+
+            // Ask if user wants to increase or decrease
+            if (confirm(`Do you want to INCREASE the stock of '${name}' by ${changeQty} units?\n(Click CANCEL if you want to DECREASE stock instead)`)) {
+                // Increase Stock
+                await sendStockUpdate(id, changeQty);
+            } else {
+                // Decrease Stock
+                const med = fullStock.find(m => m.id === id);
+                if (med.quantity < changeQty) {
+                    showToast("Adjustment Error", `Cannot decrease stock by ${changeQty}. Only ${med.quantity} available.`, "danger");
+                    return;
+                }
+                await sendStockUpdate(id, -changeQty);
+            }
+        }
+
+        async function sendStockUpdate(id, changeQty) {
+            showLoader(true);
+            try {
+                const response = await fetch(`${API_BASE_URL}/Stock/update-quantity/${id}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ quantityChange: changeQty })
+                });
+
+                const result = await response.json();
+                showLoader(false);
+
+                if (response.ok) {
+                    showToast("Stock Updated", `Successfully adjusted stock for medicine ID #${id}.`, "success");
+                    loadStockDetails();
+                } else {
+                    showToast("Update Failed", result.message || "An error occurred.", "danger");
+                }
+            } catch (error) {
+                showLoader(false);
+                console.error("Stock update error:", error);
+                showToast("Connection Error", "API server is unreachable.", "danger");
+            }
+        }
+    </script>
+</body>
+
+</html>
